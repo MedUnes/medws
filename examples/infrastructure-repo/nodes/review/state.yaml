@@ -1,0 +1,62 @@
+# MedWS Node Manifest - vm-review-01
+# Review Apps Server
+#
+# This node runs multiple ephemeral review app deployments.
+# Each review app gets its own MySQL database.
+# Deployments are added/removed by CI when MRs are opened/merged.
+
+api_version: medws.gitops/v1
+node: vm-review-01
+
+deployments:
+  # Integration environment (always running, tracks main branch)
+  - project: acme-stack
+    environment: integration
+    compose_files:
+      - base-projects/acme-stack/docker-compose.yml
+      - base-projects/acme-stack/compose.review.yml
+    env_overrides:
+      PROXY_PORT: "8000"
+      # Distinct database per environment
+      DB_NAME: "acme_integration"
+
+  # Review App: Feature - User Authentication
+  # Created by CI when MR !123 was opened
+  - project: acme-stack
+    environment: review-feature-auth
+    compose_files:
+      - base-projects/acme-stack/docker-compose.yml
+      - base-projects/acme-stack/compose.review.yml
+    env_overrides:
+      PROXY_PORT: "8001"
+      DB_NAME: "acme_review_auth"
+
+  # Review App: Feature - Dashboard Redesign
+  # Created by CI when MR !456 was opened
+  - project: acme-stack
+    environment: review-feature-dashboard
+    compose_files:
+      - base-projects/acme-stack/docker-compose.yml
+      - base-projects/acme-stack/compose.review.yml
+    env_overrides:
+      PROXY_PORT: "8002"
+      DB_NAME: "acme_review_dashboard"
+
+  # Review App: Feature - API v2
+  # Created by CI when MR !789 was opened
+  - project: acme-stack
+    environment: review-feature-api-v2
+    compose_files:
+      - base-projects/acme-stack/docker-compose.yml
+      - base-projects/acme-stack/compose.review.yml
+    env_overrides:
+      PROXY_PORT: "8003"
+      DB_NAME: "acme_review_api_v2"
+
+  # Disabled review app (MR was closed but kept for reference)
+  - project: acme-stack
+    environment: review-feature-deprecated
+    enabled: false
+    compose_files:
+      - base-projects/acme-stack/docker-compose.yml
+      - base-projects/acme-stack/compose.review.yml

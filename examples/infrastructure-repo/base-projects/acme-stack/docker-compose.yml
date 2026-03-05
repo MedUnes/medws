@@ -1,0 +1,148 @@
+# Acme Corp Full-Stack Application
+# Base configuration - core services shared by all environments
+#
+# Architecture:
+#   ┌─────────────────┐
+#   │  proxy (nginx)  │ :${PROXY_PORT}
+#   │  Routes:        │
+#   │  / → frontend   │
+#   │  /api → api     │
+#   └────────┬────────┘
+#       ┌────┴────┐
+#       ▼         ▼
+#   ┌────────┐ ┌────────┐
+#   │frontend│ │  api   │
+#   │(nginx) │ │ (Go)   │
+#   └────────┘ └───┬────┘
+#                  │
+#            ┌─────┴─────┐
+#            ▼           ▼
+#       ┌────────┐  ┌────────┐
+#       │ cache  │  │   db   │
+#       │(redis) │  │(varies)│
+#       └────────┘  └────────┘
+
+x-medws:
+  api_version: "medws.core/v1"
+
+  # Host volumes for data persistence
+  host_volumes:
+    - name: "api-data"
+    - name: "cache-data"
+
+  hooks:
+    post_start:
+      - name: "Proxy Config Test"
+        container: "proxy"
+        command: ["nginx", "-t"]
+
+      - name: "API Health Check"
+        container: "api"
+        command: ["wget", "-q", "-O-", "http://localhost:8080/health"]
+
+services:
+  # Reverse proxy - routes traffic to frontend and API
+  proxy:
+    image: nginx:alpine
+    container_name: ${MEDWS_PROJECT}-${MEDWS_ENV}-proxy
+    restart: unless-stopped
+    ports:
+      - "${PROXY_PORT:-80}:80"
+    volumes:
+      # Bind mount the nginx config from the repo
+      - ./config/nginx-proxy.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - frontend
+      - api
+    networks:
+      - frontend
+      - backend
+    healthcheck:
+      # Simple health check - just verify nginx is responding
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  # Frontend - serves static React/Vue/etc build
+  frontend:
+    image: nginx:alpine
+    container_name: ${MEDWS_PROJECT}-${MEDWS_ENV}-frontend
+    restart: unless-stopped
+    volumes:
+      # Bind mount the static content from repo
+      - ./config/index.html:/usr/share/nginx/html/index.html:ro
+    networks:
+      - frontend
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+  # Backend API - Go REST service
+  api:
+    image: ealen/echo-server:latest
+    container_name: ${MEDWS_PROJECT}-${MEDWS_ENV}-api
+    restart: unless-stopped
+    environment:
+      PORT: "8080"
+      ENABLE__ENVIRONMENT: "true"
+      ENABLE__HOST: "true"
+      # Database connection - overridden per environment
+      DB_TYPE: "${DB_TYPE:-sqlite}"
+      DB_HOST: "${DB_HOST:-}"
+      DB_PORT: "${DB_PORT:-}"
+      DB_NAME: "${DB_NAME:-/data/app.db}"
+      DB_USER: "${DB_USER:-}"
+      DB_PASSWORD: "${DB_PASSWORD:-}"
+      # Cache connection
+      REDIS_HOST: "cache"
+      REDIS_PORT: "6379"
+      # App config
+      APP_ENV: "${MEDWS_ENV}"
+      APP_NAME: "${MEDWS_PROJECT}"
+    volumes:
+      - api-data:/data
+    depends_on:
+      cache:
+        condition: service_healthy
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8080/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # Cache - Redis for sessions/caching
+  cache:
+    image: redis:7-alpine
+    container_name: ${MEDWS_PROJECT}-${MEDWS_ENV}-cache
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes:
+      - cache-data:/data
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+networks:
+  frontend:
+    name: ${MEDWS_PROJECT}_${MEDWS_ENV}_frontend
+  backend:
+    name: ${MEDWS_PROJECT}_${MEDWS_ENV}_backend
+
+volumes:
+  api-data:
+    name: ${MEDWS_PROJECT}_${MEDWS_ENV}_api_data
+  cache-data:
+    name: ${MEDWS_PROJECT}_${MEDWS_ENV}_cache_data

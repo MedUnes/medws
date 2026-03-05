@@ -1,0 +1,66 @@
+# Acme Stack - Staging Environment
+# External shared database (not ephemeral like review)
+# Pre-production testing environment
+# Domain: acme.staging.example.com
+
+x-medws:
+  hooks:
+    post_start:
+      - name: "Run Database Migrations"
+        container: "api"
+        command: ["echo", "Running staging migrations..."]
+        conditions:
+          environment: "staging"
+
+      - name: "Staging Ready Check"
+        container: "api"
+        command: ["wget", "-q", "-O-", "http://localhost:8080/health"]
+        conditions:
+          environment: "staging"
+
+services:
+  proxy:
+    environment:
+      NGINX_HOST: "acme.staging.example.com"
+    labels:
+      - "medws.environment=staging"
+      - "medws.domain=acme.staging.example.com"
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
+  frontend:
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
+  api:
+    environment:
+      # External shared database (managed separately)
+      DB_TYPE: "mysql"
+      DB_HOST: "${STAGING_DB_HOST:-db.staging.internal}"
+      DB_PORT: "${STAGING_DB_PORT:-3306}"
+      DB_NAME: "${STAGING_DB_NAME:-acme_staging}"
+      DB_USER: "${STAGING_DB_USER:-acme_staging}"
+      DB_PASSWORD: "${STAGING_DB_PASSWORD}"
+      LOG_LEVEL: "info"
+      ENABLE_METRICS: "true"
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+        reservations:
+          memory: 256M
+
+  cache:
+    command: redis-server --appendonly yes --maxmemory 128mb --maxmemory-policy allkeys-lru
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+        reservations:
+          memory: 128M
+
+# No DB service - uses external shared database

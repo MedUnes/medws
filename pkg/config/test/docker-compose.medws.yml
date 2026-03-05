@@ -1,0 +1,32 @@
+x-medws:
+  api_version: "medws.core/v1alpha1"
+  registry:
+    host: "scm.example.com:5050"
+    repository: "apps/myapp/myapp"
+  host_volumes:
+    - name: "public"
+      owner: "1000:1000"
+    - name: "mysql_data"
+      owner: "999:999"
+  hooks:
+    post_start:
+      - name: "Run Migrations"
+        container: "php"
+        command: ["php", "artisan", "migrate", "--force"]
+        conditions:
+          environment: "*review*"
+
+services:
+  php:
+    image: "${MEDWS_APP_IMAGE}"
+    volumes:
+      - public:/app/public
+
+volumes:
+  public:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: "${MEDWS_ENV_DATA_DIR}/public"
+

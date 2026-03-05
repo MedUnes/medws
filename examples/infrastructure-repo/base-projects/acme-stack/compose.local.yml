@@ -1,0 +1,32 @@
+# Acme Stack - Local Development Environment
+# SQLite database (embedded, no separate container)
+# Domain: acme.local
+
+x-medws:
+  hooks:
+    post_start:
+      - name: "Local Dev Ready"
+        container: "api"
+        command: [ "echo", "Local development environment ready!" ]
+        conditions:
+          environment: "local"
+
+services:
+  proxy:
+    environment:
+      NGINX_HOST: "acme.local"
+    labels:
+      - "medws.environment=local"
+      - "medws.domain=acme.local"
+
+  api:
+    environment:
+      DB_TYPE: "sqlite"
+      DB_NAME: "/data/acme_local.db"
+      LOG_LEVEL: "debug"
+      HOT_RELOAD: "true"
+    # Local dev: more verbose, no resource limits
+    deploy:
+      resources:
+        limits:
+          memory: 256M

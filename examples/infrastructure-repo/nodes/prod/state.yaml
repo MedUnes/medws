@@ -1,0 +1,31 @@
+# MedWS Node Manifest - vm-prod-01
+# Production Server
+#
+# This node runs production deployment with:
+# - MariaDB database (persistent, high resources)
+# - Strict resource limits
+# - Production-grade configuration
+#
+# Changes to this file should go through code review.
+
+api_version: medws.gitops/v1
+node: vm-prod-01
+
+deployments:
+  # Production deployment
+  - project: acme-stack
+    environment: production
+    # Explicit image tag for production (not "latest")
+    image_tag: v2.1.0
+    compose_files:
+      - base-projects/acme-stack/docker-compose.yml
+      - base-projects/acme-stack/compose.prod.yml
+    env_overrides:
+      PROXY_PORT: "80"
+      # Production database credentials (ideally from secrets manager)
+      PROD_DB_PASSWORD: "${ACME_PROD_DB_PASSWORD}"
+      PROD_DB_ROOT_PASSWORD: "${ACME_PROD_DB_ROOT_PASSWORD}"
+      # Production-specific configuration
+      LOG_LEVEL: "warn"
+      ENABLE_METRICS: "true"
+      RATE_LIMIT: "1000"

@@ -1,0 +1,21 @@
+# MedWS Node Manifest - localhost
+# Local development environment
+#
+# This node runs a single local development instance
+# with SQLite database (no external DB container).
+
+api_version: medws.gitops/v1
+node: localhost
+
+deployments:
+  # Local development instance
+  - project: acme-stack
+    environment: local
+    compose_files:
+      - base-projects/acme-stack/docker-compose.yml
+      - base-projects/acme-stack/compose.local.yml
+    env_overrides:
+      PROXY_PORT: "8080"
+      # SQLite - no DB container needed
+      DB_TYPE: "sqlite"
+      DB_NAME: "/data/acme_local.db"

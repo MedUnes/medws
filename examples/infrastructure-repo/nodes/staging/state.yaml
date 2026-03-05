@@ -1,0 +1,26 @@
+# MedWS Node Manifest - vm-staging-01
+# Staging Server
+#
+# Pre-production environment for final testing before production.
+# Uses external shared database (not ephemeral).
+# Should mirror production configuration closely.
+
+api_version: medws.gitops/v1
+node: vm-staging-01
+
+deployments:
+  # Staging deployment
+  - project: acme-stack
+    environment: staging
+    # Track release candidates, not feature branches
+    image_tag: v2.1.0-rc1
+    compose_files:
+      - base-projects/acme-stack/docker-compose.yml
+      - base-projects/acme-stack/compose.staging.yml
+    env_overrides:
+      PROXY_PORT: "80"
+      # External shared database (managed by DBA team)
+      STAGING_DB_HOST: "db.staging.internal"
+      STAGING_DB_NAME: "acme_staging"
+      STAGING_DB_USER: "acme_staging"
+      STAGING_DB_PASSWORD: "${ACME_STAGING_DB_PASSWORD}"

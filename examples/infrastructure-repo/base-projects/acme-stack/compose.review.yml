@@ -1,0 +1,84 @@
+# Acme Stack - Review Environment
+# MySQL database (ephemeral, for testing)
+# Domain: acme.review (or acme-{branch}.review)
+
+x-medws:
+  host_volumes:
+    - name: "db-data"
+      owner: "999:999"  # MySQL user
+
+  hooks:
+    post_start:
+      - name: "Wait for MySQL"
+        container: "db"
+        command: ["mysqladmin", "ping", "-h", "localhost", "-uroot", "-preview_root_pass", "--silent"]
+        conditions:
+          environment: "*review*"
+
+      - name: "Run Database Migrations"
+        container: "api"
+        command: ["echo", "Running migrations for review environment..."]
+        conditions:
+          environment: "*review*"
+
+      - name: "Seed Test Data"
+        container: "api"
+        command: ["echo", "Seeding test data for review environment..."]
+        conditions:
+          environment: "*review*"
+
+services:
+  proxy:
+    environment:
+      NGINX_HOST: "acme.review"
+    labels:
+      - "medws.environment=review"
+      - "medws.domain=acme.review"
+
+  api:
+    environment:
+      DB_TYPE: "mysql"
+      DB_HOST: "db"
+      DB_PORT: "3306"
+      DB_NAME: "acme_review"
+      DB_USER: "acme"
+      DB_PASSWORD: "review_password"
+      LOG_LEVEL: "info"
+    depends_on:
+      db:
+        condition: service_healthy
+      cache:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  # MySQL for review environments
+  db:
+    image: mysql:8
+    container_name: ${MEDWS_PROJECT}-${MEDWS_ENV}-db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: review_root_pass
+      MYSQL_DATABASE: acme_review
+      MYSQL_USER: acme
+      MYSQL_PASSWORD: review_password
+    volumes:
+      - db-data:/var/lib/mysql
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-preview_root_pass"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+volumes:
+  db-data:
+    name: ${MEDWS_PROJECT}_${MEDWS_ENV}_db_data
